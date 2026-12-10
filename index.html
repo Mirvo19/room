@@ -1,249 +1,578 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Room Weather Monitor</title>
-    <!-- chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <title>Room Monitor</title>
+    <script>
+        (function () {
+            const saved = localStorage.getItem('theme');
+            const theme = saved === 'light' ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-theme', theme);
+        })();
+    </script>
     <link rel="stylesheet" href="index.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 
 <body>
+    <div id="loading-bar" class="loading-bar" aria-hidden="true"></div>
 
-
-    <div id="loader-overlay" class="loader-overlay">
-        <div class="spinner"></div>
-        <div class="loader-text" id="loader-text">Fetching data feeds...</div>
-    </div>
-
-    <div class="dashboard">
-        <header class="header-section">
-            <div class="title-container">
-                <h1>Room Monitor Dashboard</h1>
-                <p id="last-updated"><span id="pulse" class="pulse-dot"></span> Waiting for data...</p>
+    <main class="app">
+        <header class="topbar">
+            <div class="brand">
+                <h1>Room Monitor</h1>
+                <div class="status-line" aria-live="polite">
+                    <span id="status-dot" class="status-dot"></span>
+                    <span id="status-text">Connecting to feed…</span>
+                </div>
             </div>
-            <div class="controls-top-right">
-                <button class="theme-toggle" onclick="toggleTheme()">Dark Mode</button>
+
+            <div class="topbar-actions">
+                <button id="refresh-btn" class="icon-btn icon-only" type="button" aria-label="Refresh readings" title="Refresh">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                        <polyline points="21 3 21 9 15 9" />
+                    </svg>
+                </button>
+                <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme">
+                    <span id="theme-icon" aria-hidden="true"></span>
+                    <span id="theme-label">Light</span>
+                </button>
             </div>
         </header>
 
-        <section class="filter-bar">
-            <div class="filter-row">
-                <div class="filter-label">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-                        stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                        <line x1="16" y1="2" x2="16" y2="6"></line>
-                        <line x1="8" y1="2" x2="8" y2="6"></line>
-                        <line x1="3" y1="10" x2="21" y2="10"></line>
-                    </svg>
-                    <span>View Data For:</span>
-                </div>
-                <div class="custom-select-wrapper">
-                    <select id="time-range-select" class="custom-select" onchange="handleRangeChange()">
-                        <option value="1" selected>Past 24 Hours</option>
-                        <option value="3">Past 3 Days</option>
-                        <option value="7">Past Week</option>
-                        <option value="15">Past 15 Days</option>
-                        <option value="custom">Custom Range...</option>
-                    </select>
-                </div>
+        <section class="latest-card" aria-label="Last reading">
+            <div class="latest-header">
+                <span class="latest-title">Last Reading</span>
+                <span id="latest-time" class="latest-time">--</span>
             </div>
-
-            <div id="custom-range-picker" class="custom-range-container hidden">
-                <div class="input-group">
-                    <label for="start-date">Start Date & Time</label>
-                    <input type="datetime-local" id="start-date" class="datetime-input">
-                </div>
-                <div class="input-group">
-                    <label for="end-date">End Date & Time</label>
-                    <input type="datetime-local" id="end-date" class="datetime-input">
-                </div>
-                <button class="apply-btn" onclick="applyCustomRange()">Apply Range</button>
-            </div>
-        </section>
-
-        <section class="main-metrics-row">
-            <div class="metric-card temp">
-                <div class="metric-info">
-                    <div id="temp-label" class="metric-label">Live Temperature</div>
-                    <div class="metric-value-container">
-                        <span id="temp-display" class="metric-value">--</span>
-                        <span class="metric-unit">°C</span>
+            <div class="latest-grid">
+                <div class="latest-item">
+                    <div class="latest-metric-label">
+                        <span class="swatch temp" aria-hidden="true"></span>
+                        <span>Temperature</span>
+                    </div>
+                    <div class="latest-value-wrap">
+                        <span id="latest-temp" class="latest-value">--</span>
+                        <span class="latest-unit">°C</span>
                     </div>
                 </div>
-                <div class="metric-icon-bg"></div>
-            </div>
-            <div class="metric-card hum">
-                <div class="metric-info">
-                    <div id="hum-label" class="metric-label">Live Humidity</div>
-                    <div class="metric-value-container">
-                        <span id="hum-display" class="metric-value">--</span>
-                        <span class="metric-unit">%</span>
+                <div class="latest-item">
+                    <div class="latest-metric-label">
+                        <span class="swatch hum" aria-hidden="true"></span>
+                        <span>Humidity</span>
                     </div>
-                </div>
-                <div class="metric-icon-bg"></div>
-            </div>
-        </section>
-
-        <section class="data-display-grid">
-
-            <div class="display-group temp-group">
-
-                <div class="stats-sidebar temp-stats">
-                    <div class="stats-sidebar-header">Temp Stats</div>
-                    <div class="stats-sidebar-body">
-                        <div class="stats-metric-item">
-                            <div class="stats-metric-label">Min</div>
-                            <div id="temp-min" class="stats-metric-value">--</div>
-                        </div>
-                        <div class="stats-metric-item">
-                            <div class="stats-metric-label">Avg</div>
-                            <div id="temp-avg" class="stats-metric-value">--</div>
-                        </div>
-                        <div class="stats-metric-item">
-                            <div class="stats-metric-label">Max</div>
-                            <div id="temp-max" class="stats-metric-value">--</div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="chart-wrapper temp-chart-wrapper">
-                    <div class="chart-header">
-                        <span class="chart-title">Temperature History</span>
-                    </div>
-                    <div class="chart-canvas-container">
-                        <canvas id="tempChart"></canvas>
-                    </div>
-                </div>
-            </div>
-
-            <div class="display-group hum-group">
-
-                <div class="chart-wrapper hum-chart-wrapper">
-                    <div class="chart-header">
-                        <span class="chart-title">Humidity History</span>
-                    </div>
-                    <div class="chart-canvas-container">
-                        <canvas id="humChart"></canvas>
-                    </div>
-                </div>
-
-                <div class="stats-sidebar hum-stats">
-                    <div class="stats-sidebar-header">Hum Stats</div>
-                    <div class="stats-sidebar-body">
-                        <div class="stats-metric-item">
-                            <div class="stats-metric-label">Min</div>
-                            <div id="hum-min" class="stats-metric-value">--</div>
-                        </div>
-                        <div class="stats-metric-item">
-                            <div class="stats-metric-label">Avg</div>
-                            <div id="hum-avg" class="stats-metric-value">--</div>
-                        </div>
-                        <div class="stats-metric-item">
-                            <div class="stats-metric-label">Max</div>
-                            <div id="hum-max" class="stats-metric-value">--</div>
-                        </div>
+                    <div class="latest-value-wrap">
+                        <span id="latest-hum" class="latest-value">--</span>
+                        <span class="latest-unit">%</span>
                     </div>
                 </div>
             </div>
         </section>
-    </div>
+
+        <section class="controls-bar" aria-label="Time range controls">
+            <div class="controls-main">
+                <div class="range-tabs" role="tablist" aria-label="Time range">
+                    <button class="range-tab active" type="button" role="tab" aria-selected="true" data-range="1">24H</button>
+                    <button class="range-tab" type="button" role="tab" aria-selected="false" data-range="3">3D</button>
+                    <button class="range-tab" type="button" role="tab" aria-selected="false" data-range="7">7D</button>
+                    <button class="range-tab" type="button" role="tab" aria-selected="false" data-range="15">15D</button>
+                    <button class="range-tab" type="button" role="tab" aria-selected="false" data-range="custom">Custom</button>
+                </div>
+
+                <div id="feed-meta" class="feed-meta">--</div>
+            </div>
+
+            <div id="custom-range-picker" class="custom-range hidden">
+                <div class="custom-range-fields">
+                    <div class="field">
+                        <label for="start-date">From</label>
+                        <input type="datetime-local" id="start-date">
+                    </div>
+                    <div class="field">
+                        <label for="end-date">To</label>
+                        <input type="datetime-local" id="end-date">
+                    </div>
+                    <button id="apply-range-btn" class="apply-btn" type="button">Apply</button>
+                </div>
+                <p id="range-error" class="inline-error hidden" role="alert"></p>
+            </div>
+        </section>
+
+        <section class="panels-grid" aria-label="Sensor history">
+            <!-- Temperature Panel -->
+            <article class="panel">
+                <header class="panel-header">
+                    <div class="panel-title-group">
+                        <div class="panel-label">
+                            <span class="swatch temp" aria-hidden="true"></span>
+                            <span>Temperature</span>
+                        </div>
+                        <span id="temp-scope" class="panel-scope">Latest · 24h</span>
+                    </div>
+
+                    <div class="summary-stats">
+                        <div class="stat-item">
+                            <span class="stat-label">Min</span>
+                            <span id="temp-min" class="stat-value">--</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Avg</span>
+                            <span id="temp-avg" class="stat-value">--</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Max</span>
+                            <span id="temp-max" class="stat-value">--</span>
+                        </div>
+                    </div>
+                </header>
+
+                <div class="chart-box">
+                    <canvas id="tempChart"></canvas>
+                    <div id="temp-state" class="chart-state hidden">
+                        <span id="temp-state-msg">No readings in this range.</span>
+                        <button type="button" class="retry-btn hidden" onclick="updateDashboard()">Retry</button>
+                    </div>
+                </div>
+            </article>
+
+            <!-- Humidity Panel -->
+            <article class="panel">
+                <header class="panel-header">
+                    <div class="panel-title-group">
+                        <div class="panel-label">
+                            <span class="swatch hum" aria-hidden="true"></span>
+                            <span>Humidity</span>
+                        </div>
+                        <span id="hum-scope" class="panel-scope">Latest · 24h</span>
+                    </div>
+
+                    <div class="summary-stats">
+                        <div class="stat-item">
+                            <span class="stat-label">Min</span>
+                            <span id="hum-min" class="stat-value">--</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Avg</span>
+                            <span id="hum-avg" class="stat-value">--</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Max</span>
+                            <span id="hum-max" class="stat-value">--</span>
+                        </div>
+                    </div>
+                </header>
+
+                <div class="chart-box">
+                    <canvas id="humChart"></canvas>
+                    <div id="hum-state" class="chart-state hidden">
+                        <span id="hum-state-msg">No readings in this range.</span>
+                        <button type="button" class="retry-btn hidden" onclick="updateDashboard()">Retry</button>
+                    </div>
+                </div>
+            </article>
+        </section>
+    </main>
 
     <script>
-        // --- thingspeak config ---
+        // ThingSpeak configuration (unchanged API setup)
         const CHANNEL_ID = "3224650";
         const READ_KEY = "NXS57CCW9TCI4W8X";
 
-        let tempChart, humChart;
+        let currentRange = "1";
+        let tempChart = null;
+        let humChart = null;
         let updateInterval = null;
+        let activeController = null;
+        let chartTimestamps = [];
+        let isSyncingHover = false;
 
-        Chart.defaults.font.family = "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif";
-        Chart.defaults.font.size = 11;
-        Chart.defaults.font.weight = 500;
+        const SUN_ICON = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`;
+        const MOON_ICON = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
 
-        // loader 
-        function showLoader(text) {
-            document.getElementById('loader-text').innerText = text;
-            document.getElementById('loader-overlay').classList.add('active');
+        function getThemeTokens() {
+            const styles = getComputedStyle(document.documentElement);
+            return {
+                surface: styles.getPropertyValue('--surface').trim(),
+                temp: styles.getPropertyValue('--temp').trim(),
+                tempFillTop: styles.getPropertyValue('--temp-fill-top').trim(),
+                tempFillBottom: styles.getPropertyValue('--temp-fill-bottom').trim(),
+                hum: styles.getPropertyValue('--hum').trim(),
+                humFillTop: styles.getPropertyValue('--hum-fill-top').trim(),
+                humFillBottom: styles.getPropertyValue('--hum-fill-bottom').trim(),
+                grid: styles.getPropertyValue('--chart-grid').trim(),
+                guide: styles.getPropertyValue('--chart-guide').trim(),
+                tick: styles.getPropertyValue('--chart-tick').trim(),
+                tooltipBg: styles.getPropertyValue('--tooltip-bg').trim(),
+                tooltipBorder: styles.getPropertyValue('--tooltip-border').trim(),
+                text: styles.getPropertyValue('--text').trim(),
+                textSecondary: styles.getPropertyValue('--text-secondary').trim(),
+                textMuted: styles.getPropertyValue('--text-muted').trim()
+            };
         }
 
-        function hideLoader() {
-            document.getElementById('loader-overlay').classList.remove('active');
-        }
+        const telemetryPlugin = {
+            id: 'telemetryPlugin',
+            beforeDatasetsDraw(chart) {
+                const { ctx, chartArea, scales } = chart;
+                if (!chartArea) return;
+                const tokens = getThemeTokens();
 
-        // charts
-        function initCharts() {
-            const commonOptions = {
-                responsive: true,
-                maintainAspectRatio: false,
-                animation: false,
-                interaction: { mode: 'index', intersect: false },
-                plugins: {
-                    legend: { display: false }
-                },
-                scales: {
-                    x: {
-                        display: true,
-                        ticks: { maxTicksLimit: 8, color: '#666666' },
-                        grid: { color: 'rgba(0,0,0,0.1)', drawBorder: false }
-                    },
-                    y: {
-                        ticks: { color: '#666666' },
-                        grid: { color: 'rgba(0,0,0,0.1)', drawBorder: false }
+                // 1. Subtle horizontal average reference line
+                const avgVal = chart.$avgValue;
+                if (Number.isFinite(avgVal) && scales.y) {
+                    const yPos = scales.y.getPixelForValue(avgVal);
+                    if (yPos >= chartArea.top && yPos <= chartArea.bottom) {
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.setLineDash([4, 4]);
+                        ctx.lineWidth = 1;
+                        ctx.strokeStyle = tokens.guide;
+                        ctx.moveTo(chartArea.left, yPos);
+                        ctx.lineTo(chartArea.right, yPos);
+                        ctx.stroke();
+
+                        ctx.setLineDash([]);
+                        ctx.font = "500 10px 'JetBrains Mono', monospace";
+                        ctx.fillStyle = tokens.textMuted;
+                        ctx.textAlign = 'left';
+                        ctx.textBaseline = yPos - 14 < chartArea.top ? 'top' : 'bottom';
+                        const labelY = yPos - 14 < chartArea.top ? yPos + 4 : yPos - 4;
+                        ctx.fillText(`avg ${chart.$avgLabel || ''}`, chartArea.left + 4, labelY);
+                        ctx.restore();
                     }
                 }
-            };
 
-            const ctxTemp = document.getElementById('tempChart').getContext('2d');
-            tempChart = new Chart(ctxTemp, {
-                type: 'line',
-                data: {
-                    labels: [], datasets: [{
-                        label: 'Temperature (°C)', data: [],
-                        borderColor: '#f43f5e', backgroundColor: 'rgba(244, 63, 94, 0.08)',
-                        borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, fill: true, tension: 0.25
-                    }]
-                },
-                options: JSON.parse(JSON.stringify(commonOptions))
-            });
+                // 2. Crisp vertical hover crosshair
+                const active = chart.getActiveElements();
+                if (active && active.length > 0) {
+                    const xPos = active[0].element.x;
+                    if (xPos >= chartArea.left && xPos <= chartArea.right) {
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.lineWidth = 1;
+                        ctx.strokeStyle = tokens.guide;
+                        ctx.moveTo(xPos, chartArea.top);
+                        ctx.lineTo(xPos, chartArea.bottom);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+                }
+            },
+            afterDatasetsDraw(chart) {
+                if (currentRange !== "1") return;
+                const meta = chart.getDatasetMeta(0);
+                if (!meta || !meta.data || !meta.data.length) return;
 
-            const ctxHum = document.getElementById('humChart').getContext('2d');
-            humChart = new Chart(ctxHum, {
-                type: 'line',
-                data: {
-                    labels: [], datasets: [{
-                        label: 'Humidity (%)', data: [],
-                        borderColor: '#0284c7', backgroundColor: 'rgba(2, 132, 201, 0.08)',
-                        borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, fill: true, tension: 0.25
-                    }]
-                },
-                options: JSON.parse(JSON.stringify(commonOptions))
-            });
+                const data = chart.data.datasets[0].data;
+                let lastIdx = -1;
+                for (let i = data.length - 1; i >= 0; i--) {
+                    if (data[i] !== null && Number.isFinite(data[i])) {
+                        lastIdx = i;
+                        break;
+                    }
+                }
+                if (lastIdx === -1) return;
 
-            // saved theme
-            if (localStorage.getItem('theme') === 'dark') {
-                toggleTheme(false);
-            } else {
-                // default button label
-                document.querySelector('.theme-toggle').innerText = "Dark Mode";
+                const point = meta.data[lastIdx];
+                if (!point || Number.isNaN(point.x) || Number.isNaN(point.y)) return;
+
+                const tokens = getThemeTokens();
+                const { ctx } = chart;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(point.x, point.y, 4, 0, Math.PI * 2);
+                ctx.fillStyle = tokens.surface;
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = chart.data.datasets[0].borderColor;
+                ctx.stroke();
+                ctx.restore();
+            }
+        };
+
+        function updateThemeButtonUI() {
+            const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+            document.getElementById('theme-icon').innerHTML = isDark ? SUN_ICON : MOON_ICON;
+            document.getElementById('theme-label').textContent = isDark ? 'Light' : 'Dark';
+        }
+
+        function setLoading(isLoading) {
+            document.getElementById('loading-bar').classList.toggle('active', isLoading);
+            document.getElementById('refresh-btn').classList.toggle('spinning', isLoading);
+        }
+
+        function setChartState(type, mode, message) {
+            const container = document.getElementById(`${type}-state`);
+            const msgEl = document.getElementById(`${type}-state-msg`);
+            const retryBtn = container.querySelector('.retry-btn');
+
+            if (mode === 'ok') {
+                container.classList.add('hidden');
+                return;
+            }
+
+            msgEl.textContent = message;
+            retryBtn.classList.toggle('hidden', mode !== 'error');
+            container.classList.remove('hidden');
+        }
+
+        function syncSiblingHover(sourceChart, index) {
+            if (isSyncingHover) return;
+            const sibling = sourceChart === tempChart ? humChart : tempChart;
+            if (!sibling || !sibling.data.datasets[0].data.length) return;
+
+            isSyncingHover = true;
+            try {
+                if (index === null || index === undefined) {
+                    sibling.setActiveElements([]);
+                } else {
+                    const val = sibling.data.datasets[0].data[index];
+                    sibling.setActiveElements(
+                        val !== null && Number.isFinite(val) ? [{ datasetIndex: 0, index }] : []
+                    );
+                }
+                sibling.update('none');
+            } finally {
+                isSyncingHover = false;
             }
         }
 
-        // helper to format date
-        function formatLocalDateForInput(date) {
-            const pad = num => String(num).padStart(2, '0');
-            const year = date.getFullYear();
-            const month = pad(date.getMonth() + 1);
-            const day = pad(date.getDate());
-            const hours = pad(date.getHours());
-            const minutes = pad(date.getMinutes());
-            return `${year}-${month}-${day}T${hours}:${minutes}`;
+        function buildChartOptions(unit, tokens) {
+            const isTemp = unit === '°C';
+            return {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                layout: {
+                    padding: { top: 6, right: 4, bottom: 0, left: 0 }
+                },
+                interaction: {
+                    mode: 'index',
+                    intersect: false
+                },
+                onHover(event, elements, chart) {
+                    if (elements && elements.length > 0) {
+                        syncSiblingHover(chart, elements[0].index);
+                    } else {
+                        syncSiblingHover(chart, null);
+                    }
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: tokens.tooltipBg,
+                        borderColor: tokens.tooltipBorder,
+                        borderWidth: 1,
+                        titleColor: tokens.textSecondary,
+                        bodyColor: tokens.text,
+                        footerColor: tokens.textMuted,
+                        titleFont: { family: "'Inter', sans-serif", size: 11, weight: '500' },
+                        bodyFont: { family: "'JetBrains Mono', monospace", size: 13, weight: '600' },
+                        footerFont: { family: "'JetBrains Mono', monospace", size: 11, weight: '400' },
+                        padding: { top: 8, bottom: 8, left: 11, right: 11 },
+                        cornerRadius: 8,
+                        caretSize: 0,
+                        caretPadding: 10,
+                        displayColors: false,
+                        callbacks: {
+                            title(items) {
+                                if (!items.length) return '';
+                                const idx = items[0].dataIndex;
+                                const raw = chartTimestamps[idx];
+                                if (!raw) return items[0].label;
+                                const d = new Date(raw);
+                                return d.toLocaleString([], {
+                                    month: 'short',
+                                    day: 'numeric',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    hour12: false
+                                });
+                            },
+                            label(ctx) {
+                                const val = ctx.parsed.y;
+                                if (val === null || Number.isNaN(val)) return 'No reading';
+                                const formatted = isTemp ? val.toFixed(1) : val.toFixed(0);
+                                return `${formatted} ${unit}`;
+                            },
+                            footer(items) {
+                                if (!items.length) return '';
+                                const val = items[0].parsed.y;
+                                const avg = items[0].chart.$avgValue;
+                                if (!Number.isFinite(val) || !Number.isFinite(avg)) return '';
+                                const diff = val - avg;
+                                const sign = diff >= 0 ? '+' : '';
+                                const formatted = isTemp ? diff.toFixed(1) : diff.toFixed(0);
+                                const suffix = isTemp ? '°' : '%';
+                                return `${sign}${formatted}${suffix} vs avg`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: {
+                            maxTicksLimit: 6,
+                            autoSkipPadding: 28,
+                            maxRotation: 0,
+                            padding: 8,
+                            color: tokens.tick,
+                            font: { family: "'JetBrains Mono', monospace", size: 11 }
+                        },
+                        grid: {
+                            display: false
+                        },
+                        border: { display: false }
+                    },
+                    y: {
+                        grace: '12%',
+                        ticks: {
+                            maxTicksLimit: 5,
+                            padding: 8,
+                            precision: isTemp ? 1 : 0,
+                            color: tokens.tick,
+                            font: { family: "'JetBrains Mono', monospace", size: 11 },
+                            callback(val) {
+                                const clean = isTemp ? (Number.isInteger(val) ? val : Number(val.toFixed(1))) : Math.round(val);
+                                return `${clean}${isTemp ? '°' : '%'}`;
+                            }
+                        },
+                        grid: {
+                            color: tokens.grid,
+                            drawTicks: false
+                        },
+                        border: { display: false }
+                    }
+                }
+            };
         }
 
-        // helper to convert datetime-local input to UTC
+        function createAreaFill(isTemp) {
+            return function (context) {
+                const { ctx, chartArea } = context.chart;
+                const tokens = getThemeTokens();
+                const top = isTemp ? tokens.tempFillTop : tokens.humFillTop;
+                const bottom = isTemp ? tokens.tempFillBottom : tokens.humFillBottom;
+                if (!chartArea) return top;
+                const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+                gradient.addColorStop(0, top);
+                gradient.addColorStop(1, bottom);
+                return gradient;
+            };
+        }
+
+        function initCharts() {
+            const tokens = getThemeTokens();
+
+            const tempCanvas = document.getElementById('tempChart');
+            tempChart = new Chart(tempCanvas.getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Temperature (°C)',
+                        data: [],
+                        borderColor: tokens.temp,
+                        backgroundColor: createAreaFill(true),
+                        borderWidth: 2,
+                        borderCapStyle: 'round',
+                        borderJoinStyle: 'round',
+                        cubicInterpolationMode: 'monotone',
+                        tension: 0.25,
+                        pointRadius: 0,
+                        pointHitRadius: 12,
+                        pointHoverRadius: 5,
+                        pointHoverBorderWidth: 2,
+                        pointHoverBackgroundColor: tokens.surface,
+                        pointHoverBorderColor: tokens.temp,
+                        fill: true,
+                        spanGaps: true
+                    }]
+                },
+                options: buildChartOptions('°C', tokens),
+                plugins: [telemetryPlugin]
+            });
+
+            const humCanvas = document.getElementById('humChart');
+            humChart = new Chart(humCanvas.getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Humidity (%)',
+                        data: [],
+                        borderColor: tokens.hum,
+                        backgroundColor: createAreaFill(false),
+                        borderWidth: 2,
+                        borderCapStyle: 'round',
+                        borderJoinStyle: 'round',
+                        cubicInterpolationMode: 'monotone',
+                        tension: 0.25,
+                        pointRadius: 0,
+                        pointHitRadius: 12,
+                        pointHoverRadius: 5,
+                        pointHoverBorderWidth: 2,
+                        pointHoverBackgroundColor: tokens.surface,
+                        pointHoverBorderColor: tokens.hum,
+                        fill: true,
+                        spanGaps: true
+                    }]
+                },
+                options: buildChartOptions('%', tokens),
+                plugins: [telemetryPlugin]
+            });
+
+            tempCanvas.addEventListener('mouseleave', () => syncSiblingHover(tempChart, null));
+            humCanvas.addEventListener('mouseleave', () => syncSiblingHover(humChart, null));
+        }
+
+        function applyChartTheme() {
+            const tokens = getThemeTokens();
+            const configs = [
+                { chart: tempChart, stroke: tokens.temp },
+                { chart: humChart, stroke: tokens.hum }
+            ];
+
+            configs.forEach(({ chart, stroke }) => {
+                if (!chart) return;
+                const ds = chart.data.datasets[0];
+                ds.borderColor = stroke;
+                ds.pointHoverBackgroundColor = tokens.surface;
+                ds.pointHoverBorderColor = stroke;
+
+                chart.options.scales.x.ticks.color = tokens.tick;
+                chart.options.scales.y.ticks.color = tokens.tick;
+                chart.options.scales.y.grid.color = tokens.grid;
+
+                const tt = chart.options.plugins.tooltip;
+                tt.backgroundColor = tokens.tooltipBg;
+                tt.borderColor = tokens.tooltipBorder;
+                tt.titleColor = tokens.textSecondary;
+                tt.bodyColor = tokens.text;
+                tt.footerColor = tokens.textMuted;
+
+                chart.update('none');
+            });
+        }
+
+        function toggleTheme() {
+            const current = document.documentElement.getAttribute('data-theme');
+            const next = current === 'light' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', next);
+            localStorage.setItem('theme', next);
+            updateThemeButtonUI();
+            applyChartTheme();
+        }
+
+        function formatLocalDateForInput(date) {
+            const pad = num => String(num).padStart(2, '0');
+            return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        }
+
         function convertLocalInputToUTCString(localVal) {
             if (!localVal) return "";
             const d = new Date(localVal);
@@ -252,49 +581,94 @@
             return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}%20${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
         }
 
-        function formatChartLabel(created_at, rangeType, durationDays) {
-            const d = new Date(created_at);
+        function formatChartLabel(createdAt, rangeType, durationDays) {
+            const d = new Date(createdAt);
             const pad = n => String(n).padStart(2, '0');
             const hr = pad(d.getHours());
             const min = pad(d.getMinutes());
 
             if (rangeType === "1" || (rangeType === "custom" && durationDays <= 1.2)) {
                 return `${hr}:${min}`;
-            } else {
-                const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-                const m = monthNames[d.getMonth()];
-                const day = d.getDate();
-                return `${m} ${day}, ${hr}:${min}`;
             }
+
+            const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+            if (durationDays > 4) {
+                return `${monthNames[d.getMonth()]} ${d.getDate()} ${hr}h`;
+            }
+            return `${monthNames[d.getMonth()]} ${d.getDate()}, ${hr}:${min}`;
         }
 
-        // calculate stats (min, max, avg)
-        function updateStats(feeds) {
-            const tempVal = document.getElementById('temp-display');
-            const humVal = document.getElementById('hum-display');
+        function updateLatestCard(entry) {
+            const tempEl = document.getElementById('latest-temp');
+            const humEl = document.getElementById('latest-hum');
+            const timeEl = document.getElementById('latest-time');
 
-            if (!feeds || feeds.length === 0) {
-                document.getElementById('temp-min').innerText = '--';
-                document.getElementById('temp-avg').innerText = '--';
-                document.getElementById('temp-max').innerText = '--';
-                document.getElementById('hum-min').innerText = '--';
-                document.getElementById('hum-avg').innerText = '--';
-                document.getElementById('hum-max').innerText = '--';
-                tempVal.innerText = '--';
-                humVal.innerText = '--';
+            if (!entry) {
+                tempEl.textContent = '--';
+                humEl.textContent = '--';
+                timeEl.textContent = 'No data';
                 return;
             }
 
-            // update metrics cards 
+            const t = parseFloat(entry.field1);
+            const h = parseFloat(entry.field2);
+            tempEl.textContent = Number.isFinite(t) ? t.toFixed(1) : '--';
+            humEl.textContent = Number.isFinite(h) ? h.toFixed(0) : '--';
+
+            const d = new Date(entry.created_at);
+            timeEl.textContent = isNaN(d.getTime())
+                ? '--'
+                : d.toLocaleString([], {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: false
+                });
+        }
+
+        async function fetchLatestReading() {
+            const url = `https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?api_key=${READ_KEY}&results=1`;
+            try {
+                const response = await fetch(url);
+                if (!response.ok) return;
+                const data = await response.json();
+                const feeds = data.feeds || [];
+                if (feeds.length > 0) {
+                    updateLatestCard(feeds[feeds.length - 1]);
+                }
+            } catch (error) {
+                console.error("Error fetching latest reading:", error);
+            }
+        }
+
+        function updateStats(feeds, isLive) {
+            const statusDot = document.getElementById('status-dot');
+            const statusText = document.getElementById('status-text');
+
+            if (!feeds || feeds.length === 0) {
+                ['temp-min', 'temp-avg', 'temp-max', 'hum-min', 'hum-avg', 'hum-max'].forEach(id => {
+                    document.getElementById(id).textContent = '--';
+                });
+                if (tempChart) tempChart.$avgValue = null;
+                if (humChart) humChart.$avgValue = null;
+                statusDot.className = 'status-dot';
+                statusText.textContent = 'No readings in selected range';
+                return;
+            }
+
             const lastEntry = feeds[feeds.length - 1];
-            const latestTemp = parseFloat(lastEntry.field1);
-            const latestHum = parseFloat(lastEntry.field2);
+            const lastDate = new Date(lastEntry.created_at);
+            const timeLabel = lastDate.toLocaleString([], {
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false
+            });
 
-            tempVal.innerText = isNaN(latestTemp) ? '--' : latestTemp.toFixed(1);
-            humVal.innerText = isNaN(latestHum) ? '--' : latestHum.toFixed(0);
-
-            const date = new Date(lastEntry.created_at);
-            document.getElementById('last-updated').innerHTML = `<span id="pulse" class="pulse-dot"></span> Last reading in range: ` + date.toLocaleString();
+            statusDot.className = isLive ? 'status-dot live' : 'status-dot';
+            statusText.textContent = `${isLive ? 'Live' : 'Range'} · Last reading ${timeLabel}`;
 
             let tempMin = Infinity, tempMax = -Infinity, tempSum = 0, tempCount = 0;
             let humMin = Infinity, humMax = -Infinity, humSum = 0, humCount = 0;
@@ -303,14 +677,14 @@
                 const t = parseFloat(f.field1);
                 const h = parseFloat(f.field2);
 
-                if (!isNaN(t)) {
+                if (Number.isFinite(t)) {
                     tempSum += t;
                     tempCount++;
                     if (t < tempMin) tempMin = t;
                     if (t > tempMax) tempMax = t;
                 }
 
-                if (!isNaN(h)) {
+                if (Number.isFinite(h)) {
                     humSum += h;
                     humCount++;
                     if (h < humMin) humMin = h;
@@ -319,47 +693,68 @@
             });
 
             if (tempCount > 0) {
-                document.getElementById('temp-min').innerText = tempMin.toFixed(1) + " °";
-                document.getElementById('temp-avg').innerText = (tempSum / tempCount).toFixed(1) + " °";
-                document.getElementById('temp-max').innerText = tempMax.toFixed(1) + " °";
+                const tempAvg = tempSum / tempCount;
+                document.getElementById('temp-min').textContent = `${tempMin.toFixed(1)}°`;
+                document.getElementById('temp-avg').textContent = `${tempAvg.toFixed(1)}°`;
+                document.getElementById('temp-max').textContent = `${tempMax.toFixed(1)}°`;
+                if (tempChart) {
+                    tempChart.$avgValue = tempAvg;
+                    tempChart.$avgLabel = `${tempAvg.toFixed(1)}°`;
+                }
             } else {
-                document.getElementById('temp-min').innerText = '--';
-                document.getElementById('temp-avg').innerText = '--';
-                document.getElementById('temp-max').innerText = '--';
+                ['temp-min', 'temp-avg', 'temp-max'].forEach(id => {
+                    document.getElementById(id).textContent = '--';
+                });
+                if (tempChart) tempChart.$avgValue = null;
             }
 
             if (humCount > 0) {
-                document.getElementById('hum-min').innerText = humMin.toFixed(0) + " %";
-                document.getElementById('hum-avg').innerText = (humSum / humCount).toFixed(0) + " %";
-                document.getElementById('hum-max').innerText = humMax.toFixed(0) + " %";
+                const humAvg = humSum / humCount;
+                document.getElementById('hum-min').textContent = `${humMin.toFixed(0)}%`;
+                document.getElementById('hum-avg').textContent = `${humAvg.toFixed(0)}%`;
+                document.getElementById('hum-max').textContent = `${humMax.toFixed(0)}%`;
+                if (humChart) {
+                    humChart.$avgValue = humAvg;
+                    humChart.$avgLabel = `${humAvg.toFixed(0)}%`;
+                }
             } else {
-                document.getElementById('hum-min').innerText = '--';
-                document.getElementById('hum-avg').innerText = '--';
-                document.getElementById('hum-max').innerText = '--';
+                ['hum-min', 'hum-avg', 'hum-max'].forEach(id => {
+                    document.getElementById(id).textContent = '--';
+                });
+                if (humChart) humChart.$avgValue = null;
             }
         }
 
-        // fetch dashboard data
-        async function updateDashboard(useLoader = false) {
-            const rangeSelect = document.getElementById('time-range-select');
-            const range = rangeSelect.value;
-            const pulseDot = document.getElementById('pulse');
-            const tempLabel = document.getElementById('temp-label');
-            const humLabel = document.getElementById('hum-label');
+        function showRangeError(msg) {
+            const errEl = document.getElementById('range-error');
+            if (!msg) {
+                errEl.textContent = '';
+                errEl.classList.add('hidden');
+            } else {
+                errEl.textContent = msg;
+                errEl.classList.remove('hidden');
+            }
+        }
+
+        async function updateDashboard() {
+            const range = currentRange;
+            const tempScope = document.getElementById('temp-scope');
+            const humScope = document.getElementById('hum-scope');
+            const feedMeta = document.getElementById('feed-meta');
 
             let url = `https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?api_key=${READ_KEY}`;
             let durationDays = 1.0;
+            let avgMin = null;
+            const isLive = range === "1";
+
+            showRangeError('');
 
             if (range === "custom") {
-                pulseDot.classList.add('stale');
-                tempLabel.innerText = "Range Temperature";
-                humLabel.innerText = "Range Humidity";
-
                 const startDateVal = document.getElementById('start-date').value;
                 const endDateVal = document.getElementById('end-date').value;
 
                 if (!startDateVal || !endDateVal) {
-                    alert("Please select both start and end dates.");
+                    showRangeError('Select both start and end dates.');
                     return;
                 }
 
@@ -367,19 +762,16 @@
                 const eDate = new Date(endDateVal);
 
                 if (eDate <= sDate) {
-                    alert("End date must be after start date.");
+                    showRangeError('End date must be after start date.');
                     return;
                 }
 
                 durationDays = (eDate - sDate) / (1000 * 60 * 60 * 24);
-
                 const startStr = convertLocalInputToUTCString(startDateVal);
                 const endStr = convertLocalInputToUTCString(endDateVal);
                 url += `&start=${startStr}&end=${endStr}`;
 
-                // calculate downsampling
                 if (durationDays > 1.2) {
-                    let avgMin = 10;
                     if (durationDays <= 4) avgMin = 10;
                     else if (durationDays <= 8) avgMin = 30;
                     else if (durationDays <= 16) avgMin = 60;
@@ -387,92 +779,125 @@
                     else avgMin = 1440;
                     url += `&average=${avgMin}`;
                 }
+
+                tempScope.textContent = 'Custom range';
+                humScope.textContent = 'Custom range';
             } else {
                 durationDays = parseFloat(range);
-                if (durationDays === 1.0) {
-                    pulseDot.classList.remove('stale');
-                    tempLabel.innerText = "Live Temperature";
-                    humLabel.innerText = "Live Humidity";
-                    url += `&days=1`;
-                } else {
-                    pulseDot.classList.add('stale');
-                    tempLabel.innerText = "Period Temperature";
-                    humLabel.innerText = "Period Humidity";
-                    url += `&days=${durationDays}`;
+                url += `&days=${durationDays}`;
 
-                    // downsampling  ranges
-                    if (durationDays === 3) url += `&average=10`;
-                    else if (durationDays === 7) url += `&average=30`;
-                    else if (durationDays === 15) url += `&average=60`;
+                if (durationDays === 1) {
+                    tempScope.textContent = 'Latest · 24h';
+                    humScope.textContent = 'Latest · 24h';
+                } else {
+                    if (durationDays === 3) avgMin = 10;
+                    else if (durationDays === 7) avgMin = 30;
+                    else if (durationDays === 15) avgMin = 60;
+
+                    if (avgMin) url += `&average=${avgMin}`;
+                    tempScope.textContent = `Period · ${durationDays}d`;
+                    humScope.textContent = `Period · ${durationDays}d`;
                 }
             }
 
-            if (useLoader) {
-                showLoader("Loading data range...");
+            if (activeController) {
+                activeController.abort();
             }
+            const controller = new AbortController();
+            activeController = controller;
+
+            setLoading(true);
 
             try {
-                const response = await fetch(url);
+                const response = await fetch(url, { signal: controller.signal });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
                 const data = await response.json();
                 const feeds = data.feeds || [];
 
-                updateStats(feeds);
+                updateStats(feeds, isLive);
 
-                // update charts
+                if (isLive && feeds.length > 0) {
+                    updateLatestCard(feeds[feeds.length - 1]);
+                } else if (document.getElementById('latest-temp').textContent === '--') {
+                    fetchLatestReading();
+                }
+
+                chartTimestamps = feeds.map(f => f.created_at);
                 const labels = feeds.map(f => formatChartLabel(f.created_at, range, durationDays));
-                const tempValues = feeds.map(f => parseFloat(f.field1));
-                const humValues = feeds.map(f => parseFloat(f.field2));
+                const tempValues = feeds.map(f => {
+                    const v = parseFloat(f.field1);
+                    return Number.isFinite(v) ? v : null;
+                });
+                const humValues = feeds.map(f => {
+                    const v = parseFloat(f.field2);
+                    return Number.isFinite(v) ? v : null;
+                });
 
                 tempChart.data.labels = labels;
                 tempChart.data.datasets[0].data = tempValues;
-                tempChart.update();
+                tempChart.update('none');
 
                 humChart.data.labels = labels;
                 humChart.data.datasets[0].data = humValues;
-                humChart.update();
+                humChart.update('none');
 
+                const hasTemp = tempValues.some(v => v !== null);
+                const hasHum = humValues.some(v => v !== null);
+                setChartState('temp', hasTemp ? 'ok' : 'empty', 'No temperature readings in this range.');
+                setChartState('hum', hasHum ? 'ok' : 'empty', 'No humidity readings in this range.');
+
+                const metaParts = [`${feeds.length} ${feeds.length === 1 ? 'point' : 'points'}`];
+                if (avgMin) metaParts.push(`${avgMin}m avg`);
+                feedMeta.textContent = metaParts.join(' · ');
             } catch (error) {
+                if (error.name === 'AbortError') return;
                 console.error("Error fetching data:", error);
+                document.getElementById('status-dot').className = 'status-dot error';
+                document.getElementById('status-text').textContent = 'Unable to reach ThingSpeak feed';
+                feedMeta.textContent = 'Error';
+                setChartState('temp', 'error', 'Failed to load temperature data.');
+                setChartState('hum', 'error', 'Failed to load humidity data.');
             } finally {
-                if (useLoader) {
-                    hideLoader();
+                if (controller === activeController) {
+                    setLoading(false);
                 }
             }
         }
 
-        //  dropdown change event
-        function handleRangeChange() {
-            const rangeSelect = document.getElementById('time-range-select');
-            const pickerContainer = document.getElementById('custom-range-picker');
+        function handleRangeSelect(range) {
+            currentRange = range;
 
+            document.querySelectorAll('.range-tab').forEach(tab => {
+                const isSelected = tab.dataset.range === range;
+                tab.classList.toggle('active', isSelected);
+                tab.setAttribute('aria-selected', String(isSelected));
+            });
+
+            const pickerContainer = document.getElementById('custom-range-picker');
             stopAutoUpdate();
 
-            if (rangeSelect.value === "custom") {
-                //  date pickers
+            if (range === "custom") {
                 pickerContainer.classList.remove('hidden');
+                startAutoUpdate();
             } else {
                 pickerContainer.classList.add('hidden');
-                // trigger reload & restart 
-                updateDashboard(true);
+                updateDashboard();
                 startAutoUpdate();
             }
         }
 
-        //   handle  custom range 
-        function applyCustomRange() {
-            updateDashboard(true);
-        }
-
-        //  auto-update control
         function startAutoUpdate() {
             stopAutoUpdate();
-            const range = document.getElementById('time-range-select').value;
-            if (range === "1") {
-                // refresh every 60s
-                updateInterval = setInterval(() => {
-                    updateDashboard(false);
-                }, 60000);
-            }
+            updateInterval = setInterval(() => {
+                if (currentRange === "1") {
+                    updateDashboard();
+                } else {
+                    fetchLatestReading();
+                }
+            }, 60000);
         }
 
         function stopAutoUpdate() {
@@ -482,33 +907,7 @@
             }
         }
 
-        // 9. dark mode  
-        function toggleTheme(save = true) {
-            document.body.classList.toggle('dark-mode');
-            const isDark = document.body.classList.contains('dark-mode');
-            const btn = document.querySelector('.theme-toggle');
-
-            btn.innerText = isDark ? "Light Mode" : "Dark Mode";
-
-            const textColor = isDark ? '#aaaaaa' : '#666666';
-            const gridColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
-
-            [tempChart, humChart].forEach(chart => {
-                if (chart) {
-                    chart.options.scales.x.ticks.color = textColor;
-                    chart.options.scales.y.ticks.color = textColor;
-                    chart.options.scales.x.grid.color = gridColor;
-                    chart.options.scales.y.grid.color = gridColor;
-                    chart.update();
-                }
-            });
-
-            if (save) localStorage.setItem('theme', isDark ? 'dark' : 'light');
-        }
-
-        // init
         window.addEventListener('DOMContentLoaded', () => {
-            // setup default custom date range 
             const now = new Date();
             const threeDaysAgo = new Date();
             threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
@@ -516,8 +915,23 @@
             document.getElementById('start-date').value = formatLocalDateForInput(threeDaysAgo);
             document.getElementById('end-date').value = formatLocalDateForInput(now);
 
+            updateThemeButtonUI();
             initCharts();
-            updateDashboard(true);
+
+            document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
+            document.getElementById('refresh-btn').addEventListener('click', () => {
+                updateDashboard();
+                if (currentRange !== "1") {
+                    fetchLatestReading();
+                }
+            });
+            document.getElementById('apply-range-btn').addEventListener('click', updateDashboard);
+
+            document.querySelectorAll('.range-tab').forEach(tab => {
+                tab.addEventListener('click', () => handleRangeSelect(tab.dataset.range));
+            });
+
+            updateDashboard();
             startAutoUpdate();
         });
     </script>
